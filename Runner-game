@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>One Button Runner - Accessible</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #game {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+    background: linear-gradient(#16213e, #0f3460);
+  }
+  #player {
+    width: 80px;
+    height: 80px;
+    background: #3498db;
+    border-radius: 20px;
+    position: absolute;
+    bottom: 50px;
+    left: 50px;
+    transition: bottom 0.2s ease;
+    box-shadow: 0 0 20px #3498db;
+  }
+  #obstacle {
+    width: 60px;
+    height: 60px;
+    background: #e74c3c;
+    position: absolute;
+    bottom: 50px;
+    right: -60px;
+    border-radius: 12px;
+  }
+  #score {
+    position: absolute;
+    top: 30px;
+    left: 30px;
+    font-size: 40px;
+    font-weight: bold;
+  }
+  #screen {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    background: rgba(0,0,0,0.85);
+    padding: 40px;
+    border-radius: 25px;
+    max-width: 90%;
+  }
+  #screen h2 {
+    font-size: 36px;
+    margin-bottom: 15px;
+  }
+  #screen p {
+    font-size: 24px;
+    margin-bottom: 25px;
+    line-height: 1.4;
+  }
+  button {
+    padding: 20px 60px;
+    font-size: 28px;
+    border: none;
+    border-radius: 15px;
+    background: #2ecc71;
+    color: white;
+    cursor: pointer;
+  }
+  button:active {
+    transform: scale(0.95);
+  }
+  .ground {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 50px;
+    background: #533483;
+  }
+  .audio-mode {
+    position: absolute;
+    top: 30px;
+    right: 30px;
+    font-size: 18px;
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="score">0</div>
+  <div id="audio-mode" class="audio-mode">Audio Mode: ON</div>
+  <div id="player"></div>
+  <div id="obstacle"></div>
+  <div class="ground"></div>
+  
+  <div id="screen">
+    <h2>How to Play</h2>
+    <p>1. Tap anywhere to jump<br>
+        2. Avoid the red blocks<br>
+        3. Listen for the beep - jump when it reaches the center<br>
+        4. Score 1 point for each block you pass</p>
+    <button onclick="startGame()">Start Game</button>
+    <p style="font-size:16px; margin-top:15px; opacity:0.7;">
+      Works with touch, switch, keyboard, and screen readers
+    </p>
+  </div>
+</div>
+
+<script>
+let audioContext;
+let speechSynth = window.speechSynthesis;
+let playing = false;
+let score = 0;
+let jumping = false;
+let obstacleX = window.innerWidth;
+let speed = 4;
+let audioMode = true;
+
+// Voice function
+function speak(text) {
+  if (!speechSynth) return;
+  speechSynth.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'en-US';
+  utterance.rate = 0.9;
+  navigator.vibrate(50);
+  speechSynth.speak(utterance);
+}
+
+function initAudio() {
+  if (!audioContext) {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playBeep(pan = 0, freq = 800, duration = 0.1) {
+  if (!audioContext || !audioMode) return;
+  const osc = audioContext.createOscillator();
+  const panner = audioContext.createStereoPanner();
+  const gain = audioContext.createGain();
+  
+  osc.connect(panner);
+  panner.connect(gain);
+  gain.connect(audioContext.destination);
+  
+  panner.pan.setValueAtTime(pan, audioContext.currentTime);
+  osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+  gain.gain.setValueAtTime(0.3, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+  
+  osc.start();
+  osc.stop(audioContext.currentTime + duration);
+}
+
+function jumpSound() {
+  if (!audioContext) return;
+  playBeep(0, 600, 0.15);
+  navigator.vibrate(80);
+}
+
+function scoreSound() {
+  if (!audioContext) return;
+  playBeep(0, 1000, 0.1);
+  setTimeout(() => playBeep(0, 1200, 0.1), 100);
+}
+
+function loseSound() {
+  if (!audioContext) return;
+  playBeep(0, 300, 0.4);
+  navigator.vibrate([200, 100, 200]);
+}
+
+function startGame() {
+  initAudio();
+  document.getElementById('screen').style.display = 'none';
+  playing = true;
+  score = 0;
+  obstacleX = window.innerWidth;
+  document.getElementById('score').textContent = '0';
+  speak("Game started. Good luck!");
+  gameLoop();
+}
+
+function jump() {
+  if (!playing || jumping) return;
+  jumping = true;
+  jumpSound();
+  document.getElementById('player').style.bottom = '200px';
+  setTimeout(() => {
+    document.getElementById('player').style.bottom = '50px';
+    jumping = false;
+  }, 500);
+}
+
+function gameLoop() {
+  if (!playing) return;
+  
+  obstacleX -= speed;
+  document.getElementById('obstacle').style.right = (window.innerWidth - obstacleX) + 'px';
+  
+  // Audio cue when obstacle approaches center
+  if (audioMode && obstacleX < 180 && obstacleX > 120) {
+    let pan = (obstacleX - 150) / 30;
+    playBeep(pan, 800, 0.05);
+  }
+  
+  if (obstacleX < -60) {
+    obstacleX = window.innerWidth;
+    score++;
+    scoreSound();
+    document.getElementById('score').textContent = score;
+    if (score % 5 === 0) speak(score + " points");
+  }
+  
+  if (obstacleX < 130 && obstacleX > 50 && !jumping) {
+    gameOver();
+  }
+  
+  requestAnimationFrame(gameLoop);
+}
+
+function gameOver() {
+  playing = false;
+  loseSound();
+  speak("Game over. Score " + score);
+  document.getElementById('screen').style.display = 'block';
+  document.getElementById('screen').innerHTML = `
+    <h2>Game Over</h2>
+    <p>Score: ${score}</p>
+    <button onclick="startGame()">Play Again</button>
+  `;
+}
+
+// Toggle audio mode with double tap on score
+let lastTap = 0;
+document.getElementById('score').addEventListener('click', () => {
+  let now = Date.now();
+  if (now - lastTap < 300) {
+    audioMode = !audioMode;
+    document.getElementById('audio-mode').textContent = 'Audio Mode: ' + (audioMode ? 'ON' : 'OFF');
+    speak('Audio Mode ' + (audioMode ? 'on' : 'off'));
+  }
+  lastTap = now;
+});
+
+// Controls
+document.getElementById('game').addEventListener('touchstart', jump);
+document.getElementById('game').addEventListener('click', jump);
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') jump();
+});
+
+// Initial voice
+window.onload = function() {
+  speak("Welcome to One Button Runner. Tap Start to begin.");
+}
+</script>
+</body>
+</html>
